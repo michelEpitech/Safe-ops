@@ -11,8 +11,14 @@ Chaque modification doit :
     - être développée sur une branche dédiée ;
     - passer par une Pull Request ;
     - être relue et approuvée par un autre membre avant d'être mergée.
-    
+
+- **Au moins une validation obligatoire** (*Required approvals : 1*) : Le bouton « Merge » reste bloqué tant qu'un collègue n'a pas approuvé la PR. L'auteur d'une PR ne peut pas valider la sienne.
+
+- **Validation annulée après un nouveau push** (*Dismiss stale pull request approvals when new commits are pushed*) : Si un commit est poussé après l'approbation, celle-ci est annulée et la PR doit être relue. Ce qui arrive dans main est exactement ce qui a été relu.
+
 - **Force push bloqué** (*Block force pushes*) : git push --force est refusé sur main. L'historique ne peut donc pas être réécrit ni écrasé : chaque commit mergé reste visible et traçable, ce qui permet de retrouver qui a changé quoi et quand.
+
+- **Aucune exception** (*Bypass list vide*) : Ces règles s'appliquent à tout le monde, y compris aux administrateurs et au propriétaire du dépôt.
 
 
 ## Branches
