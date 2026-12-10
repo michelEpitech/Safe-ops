@@ -26,3 +26,67 @@ Les messages suivent la convention **Conventional Commits** : `type: description
 ## Pull Requests
 
 Chaque PR est **relue et approuvée par un collègue** avant d'être mergée.
+
+## Workflow Git
+
+Commandes utilisées sur le projet et leur rôle :
+
+| Commande | Rôle | Pourquoi c'est important |
+|---|---|---|
+| `git clone <url>` | Copie le dépôt GitHub en local | Tout le monde part de la même base de code |
+| `git checkout -b docs/<sujet>` | Crée une branche et bascule dessus | `main` est protégée : chaque changement est isolé sur sa branche |
+| `git status` | Affiche la branche courante et les fichiers modifiés | Vérifier ce qui sera commité et repérer les fichiers non suivis (`??`) |
+| `git add <fichier>` | Ajoute un fichier au prochain commit | Choisir précisément ce qui part dans le commit |
+| `git commit -m "docs: ..."` | Enregistre les changements avec un message | Historique lisible grâce à la convention `type: description` |
+| `git commit --amend -m "..."` | Corrige le message du dernier commit | Uniquement **avant** le push, pour ne pas réécrire un historique partagé |
+| `git push -u origin docs/<sujet>` | Envoie la branche sur GitHub | Rend le travail visible et permet d'ouvrir une Pull Request |
+| `git fetch origin` | Récupère les nouveautés de GitHub sans modifier ses fichiers | Voir le travail des collègues avant de l'intégrer |
+| `git pull` | Récupère et intègre les nouveautés de la branche courante | Travailler sur la dernière version et éviter les conflits |
+| `git checkout <branche>` | Change de branche | Passer de `main` à une branche de travail (ou récupérer celle d'un collègue) |
+| `git merge main` | Intègre `main` dans la branche courante | Garder la branche de travail à jour après une fusion |
+| `git log --oneline --graph --all` | Affiche l'historique des branches | Vérifier où en est chaque branche |
+
+Intégration dans `main` : Pull Request sur GitHub, relue et approuvée par un collègue. **Squash and merge** permet de corriger le message du commit au moment de la fusion.
+
+## Scan de sécurité Trivy
+
+[Trivy](https://trivy.dev) analyse le code source à la recherche de dépendances vulnérables (CVE), de secrets et d'erreurs de configuration.
+
+### Commande
+
+```bash
+trivy fs --scanners vuln,secret,misconfig . > reports/trivy-2026-12-09.txt
+```
+
+Lancée à la racine de VAmPI. Rapport complet : [`reports/trivy-2026-12-09.txt`](reports/trivy-2026-12-09.txt).
+
+### Résultats (09/12/2026)
+
+| Cible | Type | Résultat |
+|---|---|---|
+| `requirements.txt` | Dépendances | 15 vulnérabilités (1 CRITICAL, 6 HIGH, 6 MEDIUM, 2 LOW) |
+| `Dockerfile` | Configuration | 3 erreurs (2 HIGH, 1 LOW) |
+| `openapi_specs/openapi3.yml` | Secrets | 1 JWT en clair (MEDIUM) |
+
+**Dépendances**
+
+| Paquet | Version | Vulnérabilités | Version corrigée |
+|---|---|---|---|
+| PyJWT | 2.6.0 | 13, dont 1 CRITICAL et 5 HIGH (contournements d'authentification, SSRF, DoS) | 2.15.0 |
+| Flask | 2.2.2 | 2 (1 HIGH : fuite du cookie de session, 1 LOW) | 3.1.3 |
+
+**Dockerfile**
+
+| Règle | Sévérité | Problème |
+|---|---|---|
+| DS-0002 | HIGH | Pas d'instruction `USER` : le conteneur tourne en root |
+| DS-0025 | HIGH | `apk add` sans `--no-cache` |
+| DS-0026 | LOW | Pas de `HEALTHCHECK` |
+
+**Secret** : un JWT d'exemple est écrit en clair dans `openapi_specs/openapi3.yml` (ligne 193).
+
+### Priorités
+
+1. Mettre à jour PyJWT (≥ 2.15.0) et Flask (≥ 3.1.3).
+2. Faire tourner le conteneur avec un utilisateur non-root.
+3. Retirer le JWT de la spec OpenAPI.
