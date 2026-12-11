@@ -51,8 +51,44 @@ Commandes utilisées sur le projet et leur rôle :
 | `git checkout <branche>` | Change de branche | Passer de `main` à une branche de travail (ou récupérer celle d'un collègue) |
 | `git merge main` | Intègre `main` dans la branche courante | Garder la branche de travail à jour après une fusion |
 | `git log --oneline --graph --all` | Affiche l'historique des branches | Vérifier où en est chaque branche |
+| `pre-commit install` | Active les hooks pre-commit dans le dépôt local | Les vérifications se lancent à chaque commit |
 
 Intégration dans `main` : Pull Request sur GitHub, relue et approuvée par un collègue. **Squash and merge** permet de corriger le message du commit au moment de la fusion.
+
+## Hooks pre-commit
+
+Avant chaque commit, des vérifications automatiques se lancent. Si l'une échoue, le commit est bloqué : il faut corriger puis recommencer.
+
+### Installation (une seule fois par clone)
+
+Il faut avoir installé [`pre-commit`](https://pre-commit.com) et [`trivy`](https://trivy.dev).
+
+```bash
+pip install pre-commit
+pre-commit install
+pre-commit run --all-files   # premier test sur tout le dépôt
+```
+
+### Ce qui est vérifié
+
+| Hook | Ce qu'il bloque |
+|---|---|
+| `no-commit-to-branch` | Un commit directement sur `main` |
+| `gitleaks`, `detect-private-key` | Un secret dans le code (clé, mot de passe, JWT) |
+| `trivy-deps` | Une dépendance avec une faille HIGH ou CRITICAL |
+| `trivy-config`, `hadolint` | Une erreur dans le Dockerfile ou le docker-compose |
+| Autres (`check-yaml`, `trailing-whitespace`…) | Fichiers mal formés, espaces en trop, fichiers trop gros |
+
+`pip-audit` ne se lance pas tout seul. Pour l'utiliser :
+
+```bash
+pre-commit run --hook-stage manual pip-audit
+```
+
+### Règles
+
+- Ne pas utiliser `git commit --no-verify` pour passer outre les hooks.
+- Tant que les problèmes du scan Trivy ne sont pas corrigés (JWT dans `openapi3.yml`, PyJWT, Flask, Dockerfile), un commit qui touche ces fichiers sera bloqué. C'est normal.
 
 ## Scan de sécurité Trivy
 
