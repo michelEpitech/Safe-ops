@@ -6,13 +6,13 @@ Ce readme décrit la stack technique, les composants et la surface d'attaque de 
 
 ### 1. Stack technique
 
-| Langage = Python 3.11 
-| Framework = Flask 2.2 + Connexion 2.14 (routes générées depuis la spec OpenAPI) 
-| Base de données = SQLite (`database/database.db`) via SQLAlchemy 2.0 
-| Authentification = JWT (PyJWT, HS256, clé `SECRET_KEY = 'random'`) 
-| Documentation = OpenAPI 3 + Swagger UI (`/ui`) 
-| Déploiement = Docker (image `python:3.11-alpine`), docker-compose 
-| CI = GitHub Actions (build multi-arch et push de l'image sur Docker Hub, sur la branche `master`) 
+| Langage = Python 3.11
+| Framework = Flask 2.2 + Connexion 2.14 (routes générées depuis la spec OpenAPI)
+| Base de données = SQLite (`database/database.db`) via SQLAlchemy 2.0
+| Authentification = JWT (PyJWT, HS256, clé `SECRET_KEY = 'random'`)
+| Documentation = OpenAPI 3 + Swagger UI (`/ui`)
+| Déploiement = Docker (image `python:3.11-alpine`), docker-compose
+| CI = GitHub Actions (build multi-arch et push de l'image sur Docker Hub, sur la branche `master`)
 
 ### 2. Arborescence
 

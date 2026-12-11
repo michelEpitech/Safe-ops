@@ -1,0 +1,61 @@
+# Hooks pre-commit SafeOps (VAmPI), calés sur le scan Trivy :
+# T1 secret JWT, T2 dépendances, T3 USER (DS-0002), T4 apk --no-cache (DS-0025), T5 HEALTHCHECK (DS-0026)
+
+minimum_pre_commit_version: "3.2.0"
+fail_fast: false
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: no-commit-to-branch  # pas de commit direct sur main
+        args: ["--branch", "main", "--branch", "master"]
+      - id: check-yaml
+        args: ["--allow-multiple-documents"]
+      - id: check-json
+      - id: detect-private-key  # T1
+      - id: check-added-large-files
+        args: ["--maxkb=500"]
+      - id: check-merge-conflict
+      - id: check-case-conflict
+      - id: check-toml
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+
+  # T1 : secrets (bloque le JWT de openapi3.yml)
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks
+
+  # T2 : audit des dépendances transitives, manuel (pre-commit run --hook-stage manual pip-audit)
+  - repo: https://github.com/pypa/pip-audit
+    rev: v2.10.1
+    hooks:
+      - id: pip-audit
+        args: ["-r", "requirements.txt"]
+        files: ^requirements\.txt$
+        stages: [manual]
+
+  # T4 : lint du Dockerfile (relit le Dockerfile et signale les mauvaises pratiques)
+  - repo: https://github.com/AleksaC/hadolint-py
+    rev: v2.16.1
+    hooks:
+      - id: hadolint
+        args: ["--failure-threshold", "warning", "--ignore", "DL3018", "--error", "DL3019"]
+
+  # Trivy local, bloque HIGH/CRITICAL (T5 est LOW, signalé en CI)
+  - repo: local
+    hooks:
+      - id: trivy-deps  # T2
+        name: Trivy - dépendances vulnérables (HIGH/CRITICAL)
+        entry: trivy fs --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --quiet .
+        language: system
+        files: ^requirements\.txt$
+        pass_filenames: false
+      - id: trivy-config  # T3, T4
+        name: Trivy - erreurs de configuration Dockerfile/compose (HIGH/CRITICAL)
+        entry: trivy config --severity HIGH,CRITICAL --exit-code 1 --quiet .
+        language: system
+        files: (^|/)(Dockerfile|docker-compose\.ya?ml)$
+        pass_filenames: false

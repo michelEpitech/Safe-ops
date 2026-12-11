@@ -51,8 +51,44 @@ Commandes utilisées sur le projet et leur rôle :
 | `git checkout <branche>` | Change de branche | Passer de `main` à une branche de travail (ou récupérer celle d'un collègue) |
 | `git merge main` | Intègre `main` dans la branche courante | Garder la branche de travail à jour après une fusion |
 | `git log --oneline --graph --all` | Affiche l'historique des branches | Vérifier où en est chaque branche |
+| `pre-commit install` | Active les hooks pre-commit dans le dépôt local | Les vérifications se lancent à chaque commit |
 
 Intégration dans `main` : Pull Request sur GitHub, relue et approuvée par un collègue. **Squash and merge** permet de corriger le message du commit au moment de la fusion.
+
+## Hooks pre-commit
+
+Avant chaque commit, des vérifications automatiques se lancent. Si l'une échoue, le commit est bloqué : il faut corriger puis recommencer.
+
+### Installation (une seule fois par clone)
+
+Il faut avoir installé [`pre-commit`](https://pre-commit.com) et [`trivy`](https://trivy.dev).
+
+```bash
+pip install pre-commit
+pre-commit install
+pre-commit run --all-files   # premier test sur tout le dépôt
+```
+
+### Ce qui est vérifié
+
+| Hook | Ce qu'il bloque |
+|---|---|
+| `no-commit-to-branch` | Un commit directement sur `main` |
+| `gitleaks`, `detect-private-key` | Un secret dans le code (clé, mot de passe, JWT) |
+| `trivy-deps` | Une dépendance avec une faille HIGH ou CRITICAL |
+| `trivy-config`, `hadolint` | Une erreur dans le Dockerfile ou le docker-compose |
+| Autres (`check-yaml`, `trailing-whitespace`…) | Fichiers mal formés, espaces en trop, fichiers trop gros |
+
+`pip-audit` ne se lance pas tout seul. Pour l'utiliser :
+
+```bash
+pre-commit run --hook-stage manual pip-audit
+```
+
+### Règles
+
+- Ne pas utiliser `git commit --no-verify` pour passer outre les hooks.
+- Tant que les problèmes du scan Trivy ne sont pas corrigés (JWT dans `openapi3.yml`, PyJWT, Flask, Dockerfile), un commit qui touche ces fichiers sera bloqué.
 
 ## Scan de sécurité Trivy
 
@@ -66,30 +102,6 @@ trivy fs --scanners vuln,secret,misconfig . > reports/trivy-2026-12-09.txt
 
 Lancée à la racine de VAmPI. Rapport complet : [`reports/trivy-2026-12-09.txt`](reports/trivy-2026-12-09.txt).
 
-### Résultats (09/12/2026)
-
-| Cible | Type | Résultat |
-|---|---|---|
-| `requirements.txt` | Dépendances | 15 vulnérabilités (1 CRITICAL, 6 HIGH, 6 MEDIUM, 2 LOW) |
-| `Dockerfile` | Configuration | 3 erreurs (2 HIGH, 1 LOW) |
-| `openapi_specs/openapi3.yml` | Secrets | 1 JWT en clair (MEDIUM) |
-
-**Dépendances**
-
-| Paquet | Version | Vulnérabilités | Version corrigée |
-|---|---|---|---|
-| PyJWT | 2.6.0 | 13, dont 1 CRITICAL et 5 HIGH (contournements d'authentification, SSRF, DoS) | 2.15.0 |
-| Flask | 2.2.2 | 2 (1 HIGH : fuite du cookie de session, 1 LOW) | 3.1.3 |
-
-**Dockerfile**
-
-| Règle | Sévérité | Problème |
-|---|---|---|
-| DS-0002 | HIGH | Pas d'instruction `USER` : le conteneur tourne en root |
-| DS-0025 | HIGH | `apk add` sans `--no-cache` |
-| DS-0026 | LOW | Pas de `HEALTHCHECK` |
-
-**Secret** : un JWT d'exemple est écrit en clair dans `openapi_specs/openapi3.yml` (ligne 193).
 
 ### Priorités
 
