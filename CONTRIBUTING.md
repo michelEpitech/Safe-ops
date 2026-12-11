@@ -88,7 +88,7 @@ pre-commit run --hook-stage manual pip-audit
 ### Règles
 
 - Ne pas utiliser `git commit --no-verify` pour passer outre les hooks.
-- Tant que les problèmes du scan Trivy ne sont pas corrigés (JWT dans `openapi3.yml`, PyJWT, Flask, Dockerfile), un commit qui touche ces fichiers sera bloqué. C'est normal.
+- Tant que les problèmes du scan Trivy ne sont pas corrigés (JWT dans `openapi3.yml`, PyJWT, Flask, Dockerfile), un commit qui touche ces fichiers sera bloqué.
 
 ## Scan de sécurité Trivy
 
@@ -102,30 +102,6 @@ trivy fs --scanners vuln,secret,misconfig . > reports/trivy-2026-12-09.txt
 
 Lancée à la racine de VAmPI. Rapport complet : [`reports/trivy-2026-12-09.txt`](reports/trivy-2026-12-09.txt).
 
-### Résultats (09/12/2026)
-
-| Cible | Type | Résultat |
-|---|---|---|
-| `requirements.txt` | Dépendances | 15 vulnérabilités (1 CRITICAL, 6 HIGH, 6 MEDIUM, 2 LOW) |
-| `Dockerfile` | Configuration | 3 erreurs (2 HIGH, 1 LOW) |
-| `openapi_specs/openapi3.yml` | Secrets | 1 JWT en clair (MEDIUM) |
-
-**Dépendances**
-
-| Paquet | Version | Vulnérabilités | Version corrigée |
-|---|---|---|---|
-| PyJWT | 2.6.0 | 13, dont 1 CRITICAL et 5 HIGH (contournements d'authentification, SSRF, DoS) | 2.15.0 |
-| Flask | 2.2.2 | 2 (1 HIGH : fuite du cookie de session, 1 LOW) | 3.1.3 |
-
-**Dockerfile**
-
-| Règle | Sévérité | Problème |
-|---|---|---|
-| DS-0002 | HIGH | Pas d'instruction `USER` : le conteneur tourne en root |
-| DS-0025 | HIGH | `apk add` sans `--no-cache` |
-| DS-0026 | LOW | Pas de `HEALTHCHECK` |
-
-**Secret** : un JWT d'exemple est écrit en clair dans `openapi_specs/openapi3.yml` (ligne 193).
 
 ### Priorités
 
