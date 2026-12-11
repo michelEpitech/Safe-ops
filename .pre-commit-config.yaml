@@ -1,0 +1,122 @@
+# =============================================================================
+# Configuration pre-commit - projet SafeOps (VAmPI)
+#   [T1] Secret : JWT d'exemple dans openapi_specs/openapi3.yml ligne 193 (MEDIUM)
+#   [T2] Dépendances : 15 CVE, dont 10 sur PyJWT 2.6.0 et 1 sur Flask 2.2.2
+#   [T3] Dockerfile DS-0002 (HIGH) : pas d'instruction USER, conteneur en root
+#   [T4] Dockerfile DS-0025 (HIGH) : "apk --update add" sans --no-cache
+#   [T5] Dockerfile DS-0026 (LOW)  : pas de HEALTHCHECK
+# Exigences du sujet : bloquer main, valider YAML/JSON, détecter les secrets.
+# -----------------------------------------------------------------------------
+# Installation (une seule fois par clone) :
+#   pip install pre-commit
+#   pre-commit install            # installe le hook dans .git/hooks/pre-commit
+#   pre-commit run --all-files    # lance tous les hooks sur tout le dépôt
+# Prérequis : Trivy installé sur le poste (hook local, voir plus bas).
+# Mise à jour des versions : pre-commit autoupdate
+# Ne jamais contourner avec "git commit --no-verify" : corriger la cause.
+# =============================================================================
+
+minimum_pre_commit_version: "3.2.0"
+fail_fast: false   # afficher tous les problèmes d'un coup
+
+repos:
+  # ---------------------------------------------------------------------------
+  # Hooks officiels pre-commit
+  # ---------------------------------------------------------------------------
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      # Sujet : interdire tout commit direct sur main (et master).
+      - id: no-commit-to-branch
+        args: ["--branch", "main", "--branch", "master"]
+
+      # Sujet : fichiers de configuration valides.
+      # Couvre openapi3.yml, docker-compose.yaml, workflows GitHub, collection Postman.
+      - id: check-yaml
+        args: ["--allow-multiple-documents"]
+      - id: check-json
+
+      # [T1] complément de gitleaks : clés privées (RSA, SSH, PGP...).
+      - id: detect-private-key
+
+      # Hygiène DevSecOps : pas de base SQLite ni de dump versionné par erreur,
+      # pas de marqueurs de conflit, pas de fichiers qui ne diffèrent que par la casse.
+      - id: check-added-large-files
+        args: ["--maxkb=500"]
+      - id: check-merge-conflict
+      - id: check-case-conflict
+      - id: check-toml          # valide .gitleaks.toml si vous en créez un
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+
+  # ---------------------------------------------------------------------------
+  # [T1] Secrets : gitleaks analyse les fichiers indexés (staged).
+  # Il bloque le JWT de openapi3.yml (règle "jwt"), que Trivy classe MEDIUM
+  # et ne bloquerait donc pas avec le seuil HIGH,CRITICAL ci-dessous.
+  # NE PAS exclure openapi3.yml : remplacer le token par une valeur factice.
+  # Faux positif avéré : empreinte dans .gitleaksignore, jamais désactiver le hook.
+  # Note : la 1re installation est lente (pre-commit télécharge Go et compile
+  # gitleaks), ensuite l'environnement est en cache.
+  # ---------------------------------------------------------------------------
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks
+
+  # ---------------------------------------------------------------------------
+  # [T2] Dépendances vulnérables, analyse approfondie : pip-audit (base PyPI/OSV).
+  # Contrairement à Trivy, il résout aussi les dépendances transitives : sur VAmPI
+  # il remonte en plus Werkzeug 2.2.3 et une faille Flask corrigée seulement en 3.1.3,
+  # ce qui impose de migrer vers connexion 3. Pour ne pas bloquer cette phase, il est
+  # en étape "manual" (non bloquant au commit) : à lancer à la main et en CI avec
+  #   pre-commit run --hook-stage manual pip-audit --all-files
+  # Le blocage au commit sur les CVE du rapport est assuré par trivy-deps plus bas.
+  # Nécessite un accès réseau.
+  # ---------------------------------------------------------------------------
+  - repo: https://github.com/pypa/pip-audit
+    rev: v2.10.1
+    hooks:
+      - id: pip-audit
+        args: ["-r", "requirements.txt"]
+        files: ^requirements\.txt$
+        stages: [manual]
+
+  # ---------------------------------------------------------------------------
+  # [T4] Dockerfile : hadolint (version Python, sans Docker ni installation).
+  # DL3019 = "apk add" sans --no-cache, soit l'équivalent de DS-0025.
+  # DL3019 est promue en erreur (sinon simple "info", non bloquante).
+  # DL3018 (versions apk non épinglées) est ignorée pour rester cohérent avec Trivy.
+  # Il signale aussi DL3042 (pip sans --no-cache-dir) et DL3064 (ENV au nom
+  # "sensible", faux positif sur tokentimetolive : à ignorer dans le Dockerfile
+  # avec "# hadolint ignore=DL3064" et une justification dans SECURITY.md).
+  # ---------------------------------------------------------------------------
+  - repo: https://github.com/AleksaC/hadolint-py
+    rev: v2.16.1
+    hooks:
+      - id: hadolint
+        args: ["--failure-threshold", "warning", "--ignore", "DL3018", "--error", "DL3019"]
+
+  # ---------------------------------------------------------------------------
+  # [T2][T3][T4] Trivy en local : les mêmes contrôles que le rapport, avec le
+  # seuil de SECURITY.md (HIGH et CRITICAL bloquent, avec correctif disponible).
+  # - trivy-deps    : CVE de requirements.txt (PyJWT, Flask...)
+  # - trivy-config  : erreurs du Dockerfile, dont DS-0002 (USER) que hadolint
+  #                   ne détecte pas. DS-0026 (LOW) est signalé en CI, pas ici.
+  # Trivy analyse les fichiers du disque (pas seulement l'index git).
+  # Exceptions justifiées : .trivyignore (ID, raison, valideur, date d'expiration).
+  # ---------------------------------------------------------------------------
+  - repo: local
+    hooks:
+      - id: trivy-deps
+        name: Trivy - dépendances vulnérables (HIGH/CRITICAL)
+        entry: trivy fs --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --quiet .
+        language: system
+        files: ^requirements\.txt$
+        pass_filenames: false
+
+      - id: trivy-config
+        name: Trivy - erreurs de configuration Dockerfile/compose (HIGH/CRITICAL)
+        entry: trivy config --severity HIGH,CRITICAL --exit-code 1 --quiet .
+        language: system
+        files: (^|/)(Dockerfile|docker-compose\.ya?ml)$
+        pass_filenames: false
