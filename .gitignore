@@ -1,0 +1,52 @@
+
+# Variables d'environnement (SECRET_KEY, identifiants...)
+.env
+.env.*
+!.env.example
+
+
+# Clés et certificats
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+
+
+
+# Base SQLite créée par /createdb (contient les mots de passe en clair)
+*.db
+*.sqlite
+*.sqlite3
+
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+build/
+dist/
+
+# Environnements virtuels
+.venv/
+venv/
+env/
+
+# Tests 
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Flask
+instance/
+
+# log du projet
+*.log
+
+# IDE, Système
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
